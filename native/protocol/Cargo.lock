@@ -176,7 +176,7 @@ dependencies = [
 [[package]]
 name = "hanabi-protocol"
 version = "0.1.0"
-source = "git+https://github.com/Hanabi-Live/hanabi-live?rev=c50a6bfa00c3cf079be790d8e409d50888493ddc#c50a6bfa00c3cf079be790d8e409d50888493ddc"
+source = "git+https://github.com/Hanabi-Live/hanabi-live?rev=f1e3a1bb7489a99eeada4123c5bb926408fbbfc0#f1e3a1bb7489a99eeada4123c5bb926408fbbfc0"
 dependencies = [
  "anyhow",
  "jsonschema",
