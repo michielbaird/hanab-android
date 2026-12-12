@@ -105,14 +105,20 @@ object Variants {
     private var suitInfos: Map<String, SuitInfo> = emptyMap()
     private var suitsByVariant: Map<String, List<String>> = emptyMap()
     private var supportedNames: List<String> = emptyList()
+    /** Variants whose rules the app does not model (a variant it knows nothing of is taken as playable). */
+    private var unsupportedNames: Set<String> = emptySet()
+    /** The website's own list of its variants (name to recipe), once fetched: it names more than the bundled copy does. */
+    private var serverRecipes: Map<String, String> = emptyMap()
     private var namesById: Map<Int, String> = emptyMap()
     private var idsByName: Map<String, Int> = emptyMap()
+    private var recipesByName: Map<String, String> = emptyMap()
+    private var namesByRecipe: Map<String, String> = emptyMap()
 
     /** Suits we cannot model yet (none at the moment). */
     private val unsupportedSuits = mutableSetOf<String>()
 
     /** Variant keys that are pure metadata, and the special rules we model; any other key is a rule we do not implement. */
-    private val plainKeys = setOf("id", "newID", "name", "suits")
+    private val plainKeys = setOf("id", "newID", "recipe", "name", "suits")
     private val modelledKeys = plainKeys + setOf(
         "specialRank", "specialRankAllClueColors", "specialRankNoClueColors", "criticalRank", "scarceOnes", "clueStarved",
         "clueRanks", "specialRankAllClueRanks", "specialRankNoClueRanks", "specialRankDeceptive", "oddsAndEvens", "funnels", "chimneys",
@@ -128,8 +134,8 @@ object Variants {
     }
 
     /** Builds the suit and variant tables from the JSON texts (apart from [load] so a test can run it). */
-    fun parse(colorsText: String, suitsText: String, variantsText: String) {
-        if (suitInfos.isNotEmpty()) return
+    fun parse(colorsText: String, suitsText: String, variantsText: String, merge: Boolean = false) {
+        if (!merge && suitInfos.isNotEmpty()) return
         // Plain suits (Red, Blue, ...) carry no fill of their own: it comes from the colour of the same name.
         val colorFills = Json.parseToJsonElement(colorsText).jsonArray.mapNotNull { el ->
             val o = el.jsonObject
@@ -159,18 +165,21 @@ object Variants {
         }
         // Every suit also exists reversed (the website adds " Reversed" to a suit's name), played from 5 down to 1.
         for ((n, i) in infos.toMap()) infos["$n Reversed"] = i.copy(name = "$n Reversed", reversed = true, base = i.base)
-        suitInfos = infos
+        suitInfos = if (merge) suitInfos + infos else infos
 
         val byName = mutableMapOf<String, List<String>>()
         val rules = mutableMapOf<String, VariantRules>()
         val byId = mutableMapOf<Int, String>()
+        val recipes = mutableMapOf<String, String>()
         val ok = mutableListOf<String>()
+        val bad = mutableSetOf<String>()
         for (el in Json.parseToJsonElement(variantsText).jsonArray) {
             val o = el.jsonObject
             val name = o.str("name") ?: continue
             val suits = (o["suits"] as? JsonArray)?.map { it.jsonPrimitive.content } ?: continue
             byName[name] = suits
             (o["id"] as? JsonPrimitive)?.content?.toIntOrNull()?.let { byId[it] = name }
+            o.str("recipe")?.let { recipes[name] = it }
             if (o.keys.all { it in modelledKeys } && suits.all { it in infos && it !in unsupportedSuits }) {
                 ok += name
                 rules[name] = VariantRules(
@@ -200,13 +209,69 @@ object Variants {
                     sudoku = o.flag("sudoku"),
                     stackSize = (o["stackSize"] as? JsonPrimitive)?.content?.toIntOrNull() ?: 5,
                 )
-            }
+            } else bad += name
         }
-        suitsByVariant = byName
-        rulesByVariant = rules
-        namesById = byId
-        idsByName = byId.entries.associate { (id, name) -> name to id }
-        supportedNames = ok
+        if (merge) {
+            // A game's own rules, added to what is known: the bundled copy is older than the website.
+            suitsByVariant = suitsByVariant + byName
+            rulesByVariant = rulesByVariant + rules
+            recipesByName = recipesByName + recipes
+            namesByRecipe = namesByRecipe + recipes.entries.associate { (name, recipe) -> recipe to name }
+            unsupportedNames = (unsupportedNames - ok.toSet()) + bad
+            supportedNames = (supportedNames + ok).distinct()
+        } else {
+            suitsByVariant = byName
+            rulesByVariant = rules
+            namesById = byId
+            idsByName = byId.entries.associate { (id, name) -> name to id }
+            recipesByName = recipes
+            namesByRecipe = recipes.entries.associate { (name, recipe) -> recipe to name }
+            supportedNames = ok
+            unsupportedNames = bad
+        }
+    }
+
+    /**
+     * Adds the suits and rules that the website sends with a game (`GameInit.variant`): the bundled copy of its data is
+     * older than the website, and the website no longer keeps a file of its variants.
+     */
+    fun register(r: live.hanab.client.protocol.VariantRules) {
+        val colors = live.hanab.client.protocol.ProtocolJson.encodeToJsonElement(
+            kotlinx.serialization.builtins.ListSerializer(live.hanab.client.protocol.CatalogColor.serializer()), r.colors,
+        )
+        val suits = live.hanab.client.protocol.ProtocolJson.encodeToJsonElement(
+            kotlinx.serialization.builtins.ListSerializer(live.hanab.client.protocol.CatalogSuit.serializer()), r.suits,
+        )
+        val variant = live.hanab.client.protocol.ProtocolJson.encodeToJsonElement(live.hanab.client.protocol.CatalogVariant.serializer(), r.variant).jsonObject
+        parse(colors.toString(), suits.toString(), JsonArray(listOf(legacyVariant(variant))).toString(), merge = true)
+    }
+
+    /** A variant of the website's catalog in the form of the old variants.json: one special rank, one critical rank. */
+    private fun legacyVariant(o: JsonObject): JsonObject {
+        val out = LinkedHashMap<String, kotlinx.serialization.json.JsonElement>()
+        for ((k, v) in o) when (k) {
+            "specialRanks" -> (v as? JsonArray)?.firstOrNull()?.jsonObject?.let { s ->
+                for ((sk, sv) in s) when (sk) {
+                    "rank" -> out["specialRank"] = sv
+                    "allClueColors" -> out["specialRankAllClueColors"] = sv
+                    "allClueRanks" -> out["specialRankAllClueRanks"] = sv
+                    "noClueColors" -> out["specialRankNoClueColors"] = sv
+                    "noClueRanks" -> out["specialRankNoClueRanks"] = sv
+                    "deceptive" -> out["specialRankDeceptive"] = sv
+                    else -> out[sk] = sv
+                }
+            }
+            "criticalRanks" -> (v as? JsonArray)?.firstOrNull()?.let { out["criticalRank"] = it }
+            else -> out[k] = v
+        }
+        return JsonObject(out)
+    }
+
+    /** Takes the website's list of its variants (name and recipe) as what the table creation offers. */
+    fun setServerList(variants: List<Pair<String, String>>) {
+        serverRecipes = variants.toMap()
+        recipesByName = recipesByName + serverRecipes
+        namesByRecipe = namesByRecipe + serverRecipes.entries.associate { (name, recipe) -> recipe to name }
     }
 
     fun suits(variant: String): List<String>? = suitsByVariant[variant]
@@ -217,8 +282,17 @@ object Variants {
     /** The variant the website numbers [id] (the "v0" of a seed like p3v0s258), if there is one. */
     fun nameOfId(id: Int): String? = namesById[id]
 
+    /** Every variant the website numbers, by id (the site's own list no longer gives the ids). */
+    fun allNames(): Map<Int, String> = namesById
+
     /** The id the website gives the variant called [name] (the inverse of [nameOfId]). */
     fun idOfName(name: String): Int? = idsByName[name]
+
+    /** The recipe the website identifies the variant called [name] by (a table's options and the game lists use it, not the id). */
+    fun recipeOfName(name: String): String? = recipesByName[name]
+
+    /** The variant a recipe names (the inverse of [recipeOfName]); null for a variant the app does not list. */
+    fun nameOfRecipe(recipe: String): String? = namesByRecipe[recipe]
 
     fun info(suit: String): SuitInfo = suitInfos[suit] ?: SuitInfo(suit)
 
@@ -275,7 +349,7 @@ object Variants {
         return "pips/$file.svg"
     }
 
-    fun isSupported(variant: String) = variant in supportedNames
+    fun isSupported(variant: String) = variant !in unsupportedNames
 
     /** The special rules of [variant] (none for a plain one). */
     fun rules(variant: String): VariantRules = rulesByVariant[variant] ?: VariantRules()
@@ -324,10 +398,10 @@ object Variants {
         s.lowercase().map { if (it.isLetterOrDigit()) it else ' ' }.joinToString("").split(' ').filter { it.isNotEmpty() }
 
     /** Everything we can play, for the table-creation search. */
-    fun allSupported(): List<String> = supportedNames
+    fun allSupported(): List<String> = if (serverRecipes.isEmpty()) supportedNames else serverRecipes.keys.filter { it !in unsupportedNames }
 
     /** Quick picks shown as chips in the create-table dialog. */
-    val quick = listOf("No Variant", "6 Suits", "Rainbow (5 Suits)", "Rainbow (6 Suits)", "Black (6 Suits)", "4 Suits", "3 Suits")
+    val quick = listOf("No Variant", "6 Suits", "Rainbow", "Rainbow (6 Suits)", "Black (6 Suits)", "4 Suits", "3 Suits")
 
     private fun JsonObject.str(k: String) = (this[k] as? JsonPrimitive)?.takeIf { it.isString }?.content
     private fun JsonObject.flag(k: String) = (this[k] as? JsonPrimitive)?.booleanOrNull == true

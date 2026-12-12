@@ -42,16 +42,15 @@ interface ProfileSource {
 class OnlineSource(private val name: String) : ProfileSource {
     override suspend fun scores() = ProfileApi.scores(name)
 
-    override suspend fun variantNames() = ProfileApi.variantNames().values.toList()
+    override suspend fun variantNames() = ProfileApi.variantNames()
 
     override suspend fun games(page: Int, players: Int?, variant: String?): GameLines {
-        val names = ProfileApi.variantNames()
-        val variantId = variant?.let { v -> names.entries.firstOrNull { it.value == v }?.key }
-        val result = ProfileApi.history(name, page, players, variantId)
+        val recipe = variant?.let { Variants.recipeOfName(it) }
+        val result = ProfileApi.history(name, page, players, recipe)
         return GameLines(
             result.total,
             result.rows.map { row ->
-                val variantName = names[row.variant] ?: "Variant ${row.variant}"
+                val variantName = row.variantName.ifEmpty { Variants.nameOfRecipe(row.recipe) ?: row.recipe }
                 GameLine(
                     row.id.toLong(), row.date, row.numPlayers, variantName, row.score,
                     Variants.perfectScore(variantName), row.others(name),
@@ -111,7 +110,7 @@ fun offlineScores(games: List<OfflineGame>): ProfilePage {
         VariantRow(
             variant = variant,
             games = g.size,
-            best = (2..6).map { n -> BestScore(g.filter { it.players == n }.maxOfOrNull { it.score } ?: 0, max) },
+            best = (2..live.hanab.client.protocol.ProtocolConstants.MAX_PLAYERS).map { n -> BestScore(g.filter { it.players == n }.maxOfOrNull { it.score } ?: 0, max) },
             average = g.map { it.score }.average(),
             strikeoutRate = g.count { it.struckOut } * 100.0 / g.size,
         )

@@ -119,6 +119,8 @@ class LobbyViewModel(app: Application) : AndroidViewModel(app) {
         Favorites.load(app)
         live.hanab.client.game.Characters.load(app)
         GameSounds.init(app)
+        // The website knows more variants than the bundled copy: ask it (the bundled list stays when it cannot be reached).
+        viewModelScope.launch { runCatching { Variants.setServerList(live.hanab.client.net.ProfileApi.variantList()) } }
         KeepAliveService.onExpired = ::onBackgroundTimeout
         creds.password()?.let { pw -> if (creds.username.isNotBlank()) login(creds.username, pw) }
         viewModelScope.launch { client.messages.collect(::handle) }

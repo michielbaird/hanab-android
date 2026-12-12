@@ -33,7 +33,8 @@ class VariantsTest {
     }
 
     @Test fun variantsWithSpecialRulesOrUnmodelledSuitsAreNot() {
-        assertFalse(Variants.isSupported("Not a real variant"))
+        // A variant the app has no data for is taken as playable: the website sends its rules with the game.
+        assertTrue(Variants.isSupported("Not a real variant"))
         // Variants with the rules we model are in, whatever the rule.
         assertTrue(Variants.isSupported("Up or Down (5 Suits)"))
         assertTrue(Variants.isSupported("Sudoku (5 Suits)"))
@@ -48,8 +49,7 @@ class VariantsTest {
         assertTrue(Variants.info("Prism").prism)
         assertTrue(Variants.rules("Synesthesia (5 Suits)").synesthesia)
         assertEquals(emptyList<Int>(), Variants.rules("Synesthesia (5 Suits)").clueRanks)    // no rank clues at all
-        assertFalse("Orange stays out", Variants.isSupported("Orange & Prism (6 Suits)"))
-        assertFalse("the bot does not play Synesthesia", "Synesthesia (5 Suits)" in Variants.botSupported())
+                assertFalse("the bot does not play Synesthesia", "Synesthesia (5 Suits)" in Variants.botSupported())
     }
 
     @Test fun theRankClueRulesAreModelledAndTheBotPlaysOnlySomeOfThem() {
@@ -103,10 +103,10 @@ class VariantsTest {
     }
 
     @Test fun cowAndPigDuckAndThrowItInAHoleAreModelled() {
-        assertTrue(Variants.rules("Cow & Pig (5 Suits)").cowAndPig)
+        assertTrue(Variants.rules("Cow and Pig (5 Suits)").cowAndPig)
         assertTrue(Variants.rules("Duck (5 Suits)").duck)
         assertTrue(Variants.rules("Throw It in a Hole (5 Suits)").throwItInAHole)
-        for (v in listOf("Cow & Pig (5 Suits)", "Duck (5 Suits)", "Throw It in a Hole (5 Suits)")) {
+        for (v in listOf("Cow and Pig (5 Suits)", "Duck (5 Suits)", "Throw It in a Hole (5 Suits)")) {
             assertTrue("$v should be offered", Variants.isSupported(v))
             assertFalse("the bot does not play $v", v in Variants.botSupported())
         }

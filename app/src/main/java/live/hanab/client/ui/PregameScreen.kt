@@ -127,7 +127,7 @@ fun PregameScreen(ui: LobbyUiState, vm: LobbyViewModel) {
     if (showEdit && table != null) {
         var name by remember(table.id) { mutableStateOf(table.name) }
         var opts by remember(table.id) { mutableStateOf(table.options.copy(variantName = table.variant.ifBlank { table.options.variantName })) }
-        var maxPlayers by remember(table.id) { mutableStateOf(table.maxPlayers.coerceIn(2, 6)) }
+        var maxPlayers by remember(table.id) { mutableStateOf(table.maxPlayers.coerceIn(2, live.hanab.client.protocol.ProtocolConstants.MAX_PLAYERS)) }
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { showEdit = false },
             title = { Text("Edit game") },

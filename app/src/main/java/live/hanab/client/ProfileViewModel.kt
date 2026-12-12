@@ -17,8 +17,8 @@ import live.hanab.client.net.ProfileSource
 
 enum class ProfileView { Stats, History }
 
-/** Columns of the stats grid, in the order of its header (the player counts are 2 to 6). */
-enum class GridColumn { Variant, Games, Best2, Best3, Best4, Best5, Best6, Average, Strikeouts }
+/** Columns of the stats grid, in the order of its header (the player counts are 2 to 5). */
+enum class GridColumn { Variant, Games, Best2, Best3, Best4, Best5, Average, Strikeouts }
 
 data class ProfileUi(
     val name: String = "",

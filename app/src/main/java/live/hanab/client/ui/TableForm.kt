@@ -52,7 +52,7 @@ fun TableForm(
 
         Text("Max players", style = MaterialTheme.typography.labelMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            (2..6).forEach { n ->
+            (2..live.hanab.client.protocol.ProtocolConstants.MAX_PLAYERS).forEach { n ->
                 FilterChip(selected = maxPlayers == n, onClick = { onMaxPlayers(n) }, label = { Text("$n") })
             }
         }
@@ -85,13 +85,6 @@ private class OptionRow(
 
 private val optionRows = listOf(
     OptionRow(
-        "Speedrun",
-        "A race to finish as fast as possible. There are no clocks, and the game doesn't count toward your " +
-            "stats (best times are kept on Speedrun.com). On the website the controls change; the rules don't, " +
-            "and this app plays it like a normal game.",
-        { it.speedrun }, { o, v -> o.copy(speedrun = v) },
-    ),
-    OptionRow(
         "Bottom-deck blind play",
         "When one card is left in the deck, a player may play it blind, without seeing it.",
         { it.deckPlays }, { o, v -> o.copy(deckPlays = v) },
@@ -116,12 +109,6 @@ private val optionRows = listOf(
         "The game doesn't end when the deck runs out; play on until every stack is complete. It ends with a " +
             "score of 0 on 3 strikes, if a critical card is discarded, or if a player has no cards and no clues are left.",
         { it.allOrNothing }, { o, v -> o.copy(allOrNothing = v) },
-    ),
-    OptionRow(
-        "Detrimental characters",
-        "Each player gets a character with an extra restriction, such as only being allowed to give certain " +
-            "clues. The server enforces them; this app shows each player's character.",
-        { it.detrimentalCharacters }, { o, v -> o.copy(detrimentalCharacters = v) },
     ),
 )
 

@@ -74,7 +74,7 @@ class HanabClient {
     private fun onReply(reply: WireFrame.Reply) {
         val (command, asked) = pending.remove(reply.id) ?: return
         reply.error?.let { _messages.tryEmit(ServerMessage("error", buildJsonObject { put("error", WireFrames.errorText(it)) })); return }
-        val table = ((asked as? JsonObject)?.get("tableId") as? kotlinx.serialization.json.JsonPrimitive)?.content?.toLongOrNull()
+        val table = ((asked as? JsonObject)?.get("tableId") as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull()
         decodeReply(command, reply.data)?.let { adapter.reply(it, table).forEach { m -> _messages.tryEmit(m) } }
     }
 

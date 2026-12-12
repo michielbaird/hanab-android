@@ -274,7 +274,6 @@ class GameStateTest {
         assertEquals("\"Rainbow (5 Suits)\"", json["variantName"].toString())
         assertEquals("true", json["cardCycle"].toString())
         assertEquals("true", json["emptyClues"].toString())
-        assertEquals("false", json["speedrun"].toString())
         assertEquals("false", json["timed"].toString())
         assertEquals(listOf("Card cycling", "Empty clues"), live.hanab.client.net.TableOpts(cardCycle = true, emptyClues = true).activeLabels)
     }
