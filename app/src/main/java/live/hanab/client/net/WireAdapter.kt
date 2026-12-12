@@ -33,13 +33,15 @@ private const val DEFAULT_TABLE_NAME_SUFFIX = "'s table"
  * (an untimed clock counts up, and the app reads it as counting down from 0).
  */
 class WireAdapter(
-    private val variantName: (Int) -> String = { Variants.nameOfId(it) ?: "No Variant" },
-    private val variantId: (String) -> Int = { Variants.idOfName(it) ?: 0 },
+    private val variantName: (String) -> String = { Variants.nameOfRecipe(it) ?: it },
+    private val variantRecipe: (String) -> String = { Variants.recipeOfName(it) ?: "r-y-g-b-p" },
+    /** Takes in the rules a game comes with (the bundled variant data is older than the website). */
+    private val learn: (VariantRules) -> Unit = Variants::register,
 ) {
     private var me = ""
     private var turn = 0
     private var timed = false
-    private val pregamePlayers = HashMap<Long, List<UserId>>()
+    private val pregamePlayers = HashMap<Int, List<UserId>>()
     private val reported = HashSet<String>()
 
     /** Whether we have voted to end the game (the vote is sent as a value now, and the app only toggles it). */
@@ -57,6 +59,8 @@ class WireAdapter(
             )
         }
         is InUser -> one("user", user(m.data))
+        // What the Create Game form offers first: the app has its own list.
+        is InRecentVariants -> emptyList()
         is InUserRemoved -> one("userLeft", buildJsonObject { put("userID", m.data.userId) })
         is InTable -> one("table", table(m.data))
         is InTableRemoved -> one("tableGone", tableRef(m.data))
@@ -84,7 +88,7 @@ class WireAdapter(
         })
         is InGameState -> gameState(m.data)
         // The events of one action (a play, the draw after it, the next turn) come in one message now; the app takes them in order.
-        is InGameEvent -> m.data.events.mapNotNull { event(it) }.flatMap {
+        is InGameEvent -> m.data.events.flatMap { e -> listOfNotNull(event(e), playerTimes(e)) }.flatMap {
             one("gameAction", buildJsonObject { put("tableID", m.data.tableId.toInt()); put("action", it) })
         }
         // The end of a game also brings every card and everyone's notes, which the players may now see.
@@ -132,13 +136,14 @@ class WireAdapter(
      * The old-style messages for the reply of the server to a request that has data. A reply does not name the table it is
      * about (the request did), so the caller says which table the request was for.
      */
-    fun reply(r: Reply, tableId: Long? = null): List<ServerMessage> = when (r) {
+    fun reply(r: Reply, tableId: TableId? = null): List<ServerMessage> = when (r) {
         is ReplyChatPmHistory -> one("chatPMHistory", buildJsonObject {
             put("list", JsonArray(r.data.messages.map { chat(it, null) }))
             put("hasMore", false)
         })
         // A game's setup is the answer to the request to load it now (it was a message of its own).
-        is ReplyGameInitLoad -> one("init", init(r.data, tableId ?: 0L))
+        is ReplyGameInitLoad -> one("init", init(r.data, tableId ?: 0))
+        is ReplyTableVariant -> emptyList()
         is ReplyInvalid -> unreadable(r.command, r.error)
     }
 
@@ -153,11 +158,11 @@ class WireAdapter(
 
     /** The commands of the server for one old-style command of the app. */
     fun outbound(command: String, d: JsonObject): List<Outbound> {
-        val id = d.int("tableID")?.toLong() ?: 0L
+        val id = d.int("tableID") ?: 0
         fun ref() = TableRef(id)
         return when (command) {
             "chat" -> listOf(OutChat(ChatRequest(
-                tableId = d.str("room")?.removePrefix("table")?.toLongOrNull(),
+                tableId = d.str("room")?.removePrefix("table")?.toIntOrNull(),
                 text = d.str("msg") ?: "",
             )))
             "chatPM" -> listOf(OutChatPm(ChatPmRequest(recipient = d.str("recipient") ?: "", text = d.str("msg") ?: "")))
@@ -249,23 +254,34 @@ class WireAdapter(
         })
         put("running", t.phase !is TablePhasePregame)
         put("sharedReplay", t.phase is TablePhaseSharedReplay)
-        put("variant", variantName(options.variantId))
+        put("variant", t.variantName)
         put("timed", options.timeControl != null)
         put("options", legacyOptions(options))
         put("spectators", JsonArray(t.spectators.map { s -> buildJsonObject { put("name", s.username) } }))
     }
 
+    /** The time of every player when a game ends comes with the game-over event now; the app reads it as an event of its own. */
+    private fun playerTimes(e: GameEvent): JsonObject? {
+        val t = (e as? GameEventGameOver)?.timing ?: return null
+        return buildJsonObject {
+            put("type", "playerTimes")
+            // Untimed: the server counts the time taken up; the app reads minus the time taken.
+            put("playerTimes", JsonArray(t.playerTimesMs.map { JsonPrimitive(if (timed) it else -it) }))
+            put("duration", t.durationMs)
+        }
+    }
+
     private fun legacyOptions(o: GameOptions): JsonObject = buildJsonObject {
-        put("variantName", variantName(o.variantId))
+        put("variantName", variantName(o.variantRecipe))
         put("timed", o.timeControl != null)
-        put("speedrun", o.speedrun)
         put("cardCycle", false)
-        put("deckPlays", o.deckPlays)
-        put("emptyClues", o.emptyClues)
-        put("oneExtraCard", o.oneExtraCard)
-        put("oneLessCard", o.oneLessCard)
-        put("allOrNothing", o.allOrNothing)
-        put("detrimentalCharacters", o.detrimentalCharacters)
+        // The extra options are modifiers of the variant's recipe now.
+        val flags = recipeFlags(o.variantRecipe)
+        put("deckPlays", "deckplays" in flags)
+        put("emptyClues", "emptyclues" in flags)
+        put("oneExtraCard", "extracard" in flags)
+        put("oneLessCard", "lesscard" in flags)
+        put("allOrNothing", "allornothing" in flags)
     }
 
     /** A message of the chat, shown in the chat of [tableId] (the lobby's, or a private message's, without one). */
@@ -294,6 +310,7 @@ class WireAdapter(
         chat(ChatMessage(chatId = c.chatId, kind = c.kind, sentAt = c.sentAt, text = c.text), c.tableId)
 
     private fun init(i: GameInit, tableId: TableId): JsonObject = buildJsonObject {
+        learn(i.variant)
         timed = i.options.timeControl != null
         turn = 0
         val mode = i.mode
@@ -316,20 +333,6 @@ class WireAdapter(
             else -> 0
         })
         put("options", legacyOptions(i.options))
-        put("characterAssignments", JsonArray(i.characters.map { c ->
-            JsonPrimitive(when (c) {
-                is CharacterAssignmentPlain -> c.characterId
-                is CharacterAssignmentColor -> c.characterId
-                is CharacterAssignmentRank -> c.characterId
-            })
-        }))
-        put("characterMetadata", JsonArray(i.characters.map { c ->
-            JsonPrimitive(when (c) {
-                is CharacterAssignmentPlain -> -1
-                is CharacterAssignmentColor -> c.color
-                is CharacterAssignmentRank -> c.rank
-            })
-        }))
     }
 
     /** What a game's state is, as the old server sent it in pieces: the actions, then the notes and, in a replay, every card. */
@@ -390,7 +393,6 @@ class WireAdapter(
         return when (e) {
             is GameEventDraw -> card("draw", e.playerIndex, e.order, e.identity)
             is GameEventPlay -> card("play", e.playerIndex, e.order, e.identity)
-            is GameEventCardIdentity -> card("cardIdentity", e.playerIndex, e.order, e.identity)
             is GameEventDiscard -> card("discard", e.playerIndex, e.order, e.identity, failed = false)
             // A misplay is a failed discard in the old form, and the app counts the strike from it.
             is GameEventMisplay -> card("discard", e.playerIndex, e.order, e.identity, failed = true)
@@ -427,12 +429,6 @@ class WireAdapter(
                 put("playerIndex", e.playerIndex ?: -1)
                 put("votes", JsonArray(e.voters.map { JsonPrimitive(it) }))
             }
-            is GameEventPlayerTimes -> buildJsonObject {
-                put("type", "playerTimes")
-                // Untimed: the server counts the time taken up; the app reads minus the time taken.
-                put("playerTimes", JsonArray(e.playerTimesMs.map { JsonPrimitive(if (timed) it else -it) }))
-                put("duration", e.durationMs)
-            }
         }
     }
 
@@ -444,14 +440,16 @@ class WireAdapter(
             maxPlayers = d.int("maxPlayers") ?: ProtocolConstants.DEFAULT_MAX_PLAYERS,
             name = d.str("name") ?: "Table",
             options = GameOptions(
-                variantId = variantId(o?.str("variantName") ?: ProtocolConstants.DEFAULT_VARIANT_NAME),
-                speedrun = o?.bool("speedrun") ?: false,
-                deckPlays = o?.bool("deckPlays") ?: false,
-                emptyClues = o?.bool("emptyClues") ?: false,
-                oneExtraCard = o?.bool("oneExtraCard") ?: false,
-                oneLessCard = o?.bool("oneLessCard") ?: false,
-                allOrNothing = o?.bool("allOrNothing") ?: false,
-                detrimentalCharacters = o?.bool("detrimentalCharacters") ?: false,
+                variantRecipe = withFlags(
+                    variantRecipe(o?.str("variantName") ?: ProtocolConstants.DEFAULT_VARIANT_NAME),
+                    listOfNotNull(
+                        "emptyclues".takeIf { o?.bool("emptyClues") == true },
+                        "allornothing".takeIf { o?.bool("allOrNothing") == true },
+                        "deckplays".takeIf { o?.bool("deckPlays") == true },
+                        "extracard".takeIf { o?.bool("oneExtraCard") == true },
+                        "lesscard".takeIf { o?.bool("oneLessCard") == true },
+                    ),
+                ),
             ),
         )
     }
@@ -469,15 +467,30 @@ class WireAdapter(
     }
 
     companion object {
+        private val flagOrder = listOf(
+            "emptyclues", "starved", "alt", "cowpig", "duck", "cb", "cm", "nb", "nm", "oe", "syn", "funnels", "chimneys",
+            "allornothing", "deckplays", "updown", "hole", "sudoku", "extracard", "lesscard",
+        )
+
+        /** The flags a recipe ends with (`r-y-g-b-p_deckplays`): the options of the game. */
+        fun recipeFlags(recipe: String): Set<String> = recipe.split('_').drop(1).filter { it in flagOrder }.toSet()
+
+        /** The recipe with [flags] added, where the recipe writes them (after the ranks' modifiers, in a fixed order). */
+        fun withFlags(recipe: String, flags: List<String>): String {
+            if (flags.isEmpty()) return recipe
+            val parts = recipe.split('_')
+            val kept = parts.drop(1).filter { it !in flagOrder }
+            val all = (recipeFlags(recipe) + flags).sortedBy { flagOrder.indexOf(it) }
+            return (listOf(parts[0]) + kept + all).joinToString("_")
+        }
+
         /** The old server's numbers for how a game ended. */
         fun endCondition(c: EndCondition): Int = when (c) {
             EndCondition.Normal -> 1
             EndCondition.Strikeout -> 2
             EndCondition.Timeout -> 3
             EndCondition.TerminatedByPlayer -> 4
-            EndCondition.SpeedrunFail -> 5
             EndCondition.IdleTimeout -> 6
-            EndCondition.CharacterSoftlock -> 7
             EndCondition.AllOrNothingFail -> 8
             EndCondition.AllOrNothingSoftlock -> 9
             EndCondition.TerminatedByVote -> 10

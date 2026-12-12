@@ -253,7 +253,7 @@
     "input": {
       "text": "hello",
       "sentAt": "2026-01-01T12:00:00.000Z",
-      "chatId": 9007199254740991,
+      "chatId": 2147483647,
       "kind": {
         "type": "private",
         "author": {
@@ -316,14 +316,7 @@
         "name": "Table",
         "maxPlayers": 5,
         "options": {
-          "variantId": 0,
-          "speedrun": false,
-          "deckPlays": false,
-          "emptyClues": false,
-          "oneExtraCard": false,
-          "oneLessCard": false,
-          "allOrNothing": false,
-          "detrimentalCharacters": false
+          "variantRecipe": "r-y-g-b-p"
         }
       }
     },
@@ -534,8 +527,6 @@
         "keldonMode": false,
         "newUi": false,
         "colorblindMode": false,
-        "realLifeMode": false,
-        "reverseHands": false,
         "styleNumbers": false,
         "showTimerInUntimed": false,
         "reducedMotion": false,
@@ -546,14 +537,7 @@
         "createTable": {
           "maxPlayers": 5,
           "options": {
-            "variantId": 0,
-            "speedrun": false,
-            "deckPlays": false,
-            "emptyClues": false,
-            "oneExtraCard": false,
-            "oneLessCard": false,
-            "allOrNothing": false,
-            "detrimentalCharacters": false
+            "variantRecipe": "r-y-g-b-p"
           }
         }
       }
@@ -577,7 +561,6 @@
       "settings": {
         "createTable": {
           "options": {
-            "deckPlays": true,
             "timeControl": {
               "baseSeconds": 300,
               "perTurnSeconds": 10
@@ -606,8 +589,6 @@
         "keldonMode": false,
         "newUi": false,
         "colorblindMode": false,
-        "realLifeMode": false,
-        "reverseHands": false,
         "styleNumbers": false,
         "showTimerInUntimed": false,
         "reducedMotion": false,
@@ -618,14 +599,7 @@
         "createTable": {
           "maxPlayers": 5,
           "options": {
-            "variantId": 0,
-            "speedrun": false,
-            "deckPlays": true,
-            "emptyClues": false,
-            "oneExtraCard": false,
-            "oneLessCard": false,
-            "allOrNothing": false,
-            "detrimentalCharacters": false,
+            "variantRecipe": "r-y-g-b-p",
             "timeControl": {
               "baseSeconds": 300,
               "perTurnSeconds": 10
@@ -674,18 +648,24 @@
         "name": "Alice's table",
         "maxPlayers": 5,
         "options": {
-          "variantId": 0,
-          "speedrun": false,
-          "deckPlays": false,
-          "emptyClues": false,
-          "oneExtraCard": false,
-          "oneLessCard": false,
-          "allOrNothing": false,
-          "detrimentalCharacters": false
+          "variantRecipe": "r-y-g-b-p"
         }
       }
     },
     "valid": true
+  },
+  {
+    "name": "table creation refuses a variant ID",
+    "direction": "request",
+    "command": "tableCreate",
+    "input": {
+      "settings": {
+        "name": "Alice's table",
+        "maxPlayers": 5,
+        "options": { "variantId": 1 }
+      }
+    },
+    "valid": false
   },
   {
     "name": "table creation needs a player limit and options",
@@ -722,9 +702,7 @@
         "game": {
           "seed": "p2v0s1",
           "playerNames": ["Alice", "Bob"],
-          "options": {
-            "variantId": 1
-          }
+          "options": { "variantRecipe": "r-y-g-b-p-t" }
         }
       },
       "visibility": {
@@ -738,14 +716,7 @@
           "seed": "p2v0s1",
           "playerNames": ["Alice", "Bob"],
           "options": {
-            "variantId": 1,
-            "speedrun": false,
-            "deckPlays": false,
-            "emptyClues": false,
-            "oneExtraCard": false,
-            "oneLessCard": false,
-            "allOrNothing": false,
-            "detrimentalCharacters": false
+            "variantRecipe": "r-y-g-b-p-t"
           }
         }
       },
@@ -913,7 +884,7 @@
         "game": {
           "seed": "p2v0s1",
           "options": {
-            "speedrun": null
+            "variantRecipe": null
           }
         }
       },
@@ -929,6 +900,7 @@
     "command": "table",
     "input": {
       "tableId": 3,
+      "variantName": "No Variant",
       "owner": { "userId": 7, "username": "Alice" },
       "passwordProtected": false,
       "playerNames": ["Alice"],
@@ -944,14 +916,7 @@
         "name": "Alice's game",
         "maxPlayers": 5,
         "options": {
-          "variantId": 0,
-          "speedrun": false,
-          "deckPlays": false,
-          "emptyClues": false,
-          "oneExtraCard": false,
-          "oneLessCard": false,
-          "allOrNothing": false,
-          "detrimentalCharacters": false
+          "variantRecipe": "r-y-g-b-p"
         }
       }
     },
@@ -963,6 +928,7 @@
     "command": "table",
     "input": {
       "tableId": 3,
+      "variantName": "No Variant",
       "owner": { "userId": 7, "username": "Alice" },
       "passwordProtected": false,
       "playerNames": ["Alice"],
@@ -1116,7 +1082,7 @@
     "valid": true
   },
   {
-    "name": "color clues cannot name a seventh color",
+    "name": "color clues cannot name an eleventh color",
     "direction": "event",
     "command": "gameEvent",
     "input": {
@@ -1126,7 +1092,7 @@
           "type": "clue",
           "clue": {
             "type": "color",
-            "color": 6
+            "color": 10
           },
           "receiverIndex": 1,
           "orders": [3, 4],
@@ -1223,7 +1189,7 @@
         {
           "type": "draw",
           "playerIndex": 0,
-          "order": 66,
+          "order": 128,
           "identity": {
             "suitIndex": 0,
             "rank": 1
@@ -1234,7 +1200,7 @@
     "valid": false
   },
   {
-    "name": "suits stop at the sixth suit",
+    "name": "suits stop at the eighth suit",
     "direction": "event",
     "command": "gameEvent",
     "input": {
@@ -1245,7 +1211,7 @@
           "playerIndex": 0,
           "order": 0,
           "identity": {
-            "suitIndex": 6,
+            "suitIndex": 8,
             "rank": 1
           }
         }
@@ -1306,16 +1272,17 @@
     "valid": false
   },
   {
-    "name": "player times have one entry per player",
+    "name": "a game over's times have one entry per player",
     "direction": "event",
     "command": "gameEvent",
     "input": {
       "tableId": 3,
       "events": [
         {
-          "type": "playerTimes",
-          "playerTimesMs": [1000],
-          "durationMs": 1000
+          "type": "gameOver",
+          "endCondition": "normal",
+          "voters": [],
+          "timing": { "playerTimesMs": [1000], "durationMs": 1000 }
         }
       ]
     },
@@ -1334,7 +1301,7 @@
           "events": [
             {
               "type": "morph",
-              "order": 66,
+              "order": 128,
               "suitIndex": 0,
               "rank": 2
             }
@@ -1430,7 +1397,7 @@
         "type": "arrow",
         "target": {
           "type": "card",
-          "order": 66
+          "order": 128
         }
       }
     },

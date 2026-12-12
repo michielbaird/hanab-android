@@ -86,14 +86,14 @@ private val NUMBER_WIDTH = 60.dp
 
 private val columnHeaders = mapOf(
     GridColumn.Variant to "Variant", GridColumn.Games to "Games", GridColumn.Best2 to "2p", GridColumn.Best3 to "3p",
-    GridColumn.Best4 to "4p", GridColumn.Best5 to "5p", GridColumn.Best6 to "6p", GridColumn.Average to "Avg",
+    GridColumn.Best4 to "4p", GridColumn.Best5 to "5p", GridColumn.Average to "Avg",
     GridColumn.Strikeouts to "K.O.",
 )
 
 /** The columns shown: the website's page stopped giving an average and a strikeout rate, so those are dropped. */
 private fun columnsOf(ui: ProfileUi): List<GridColumn> =
     GridColumn.entries.filter {
-        ((ui.scores?.hasAverages ?: true) || it == GridColumn.Variant || it <= GridColumn.Best6) &&
+        ((ui.scores?.hasAverages ?: true) || it == GridColumn.Variant || it <= GridColumn.Best5) &&
             ((ui.scores?.hasGames ?: true) || it != GridColumn.Games)
     }
 
@@ -104,7 +104,6 @@ private fun sortKey(row: VariantRow, column: GridColumn): Comparable<*> = when (
     GridColumn.Best3 -> row.best[1].score
     GridColumn.Best4 -> row.best[2].score
     GridColumn.Best5 -> row.best[3].score
-    GridColumn.Best6 -> row.best[4].score
     GridColumn.Average -> row.average ?: -1.0
     GridColumn.Strikeouts -> row.strikeoutRate ?: -1.0
 }
@@ -279,7 +278,7 @@ private fun Filters(ui: ProfileUi, onPlayers: (Int?) -> Unit, onVariant: (String
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             FilterChip(selected = ui.players == null, onClick = { onPlayers(null) }, label = { Text("Any size") })
-            (2..6).forEach { n ->
+            (2..live.hanab.client.protocol.ProtocolConstants.MAX_PLAYERS).forEach { n ->
                 FilterChip(selected = ui.players == n, onClick = { onPlayers(n) }, label = { Text("${n}p") })
             }
         }

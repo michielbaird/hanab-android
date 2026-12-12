@@ -33,15 +33,16 @@ import org.junit.Test
 /** The website's messages, read with the generated types, become the ones the app reads, and the other way round. */
 class WireAdapterTest {
     private fun adapter() = WireAdapter(
-        variantName = { id -> if (id == 1) "6 Suits" else "No Variant" },
-        variantId = { name -> if (name == "6 Suits") 1 else 0 },
+        variantName = { recipe -> if (recipe == "r-y-g-b-p-t") "6 Suits" else "No Variant" },
+        variantRecipe = { name -> if (name == "6 Suits") "r-y-g-b-p-t" else "r-y-g-b-p" },
+        learn = {},
     )
 
     private fun inbound(command: String, json: String, adapter: WireAdapter = adapter()): List<ServerMessage> =
         adapter.inbound(decodeInbound(command, HanabJson.parseToJsonElement(json)))
 
     /** A reply does not say which table it is about: the request did. */
-    private fun reply(command: String, json: String, adapter: WireAdapter = adapter(), table: Long = 1L): List<ServerMessage> =
+    private fun reply(command: String, json: String, adapter: WireAdapter = adapter(), table: Int = 1): List<ServerMessage> =
         adapter.reply(decodeReply(command, HanabJson.parseToJsonElement(json))!!, table)
 
     private fun obj(text: String) = HanabJson.parseToJsonElement(text).jsonObject
@@ -49,7 +50,7 @@ class WireAdapterTest {
     /** The rules the server sends with a game's setup; the app takes its own from the variant id. */
     private val rules = """{"colors":[],"suits":[],"variant":{"id":0,"name":"No Variant","recipe":"No Variant","suits":[]}}"""
 
-    private val noVariant = """{"variantId":0,"speedrun":false,"deckPlays":false,"emptyClues":false,"oneExtraCard":false,"oneLessCard":false,"allOrNothing":false,"detrimentalCharacters":false}"""
+    private val noVariant = """{"variantRecipe":"r-y-g-b-p","deckPlays":false,"emptyClues":false,"oneExtraCard":false,"oneLessCard":false,"allOrNothing":false}"""
 
     @Test fun welcomeBecomesTheOldOne() {
         val all = inbound(
@@ -78,7 +79,7 @@ class WireAdapterTest {
 
         val table = inbound(
             "table",
-            """{"tableId":8816,"owner":{"userId":2,"username":"sleepun"},"passwordProtected":true,"phase":{"type":"sharedReplay","gameId":5,"progress":62},"playerNames":["sleepun","me"],"settings":{"name":"Pretty Slide (#2)","maxPlayers":6,"options":{"variantId":1,"speedrun":false,"deckPlays":false,"emptyClues":false,"oneExtraCard":false,"oneLessCard":false,"allOrNothing":false,"detrimentalCharacters":false}},"spectators":[{"userId":6,"username":"James"}]}""",
+            """{"tableId":8816,"variantName":"6 Suits","owner":{"userId":2,"username":"sleepun"},"passwordProtected":true,"phase":{"type":"sharedReplay","gameId":5,"progress":62},"playerNames":["sleepun","me"],"settings":{"name":"Pretty Slide (#2)","maxPlayers":6,"options":{"variantRecipe":"r-y-g-b-p-t","deckPlays":false,"emptyClues":false,"oneExtraCard":false,"oneLessCard":false,"allOrNothing":false}},"spectators":[{"userId":6,"username":"James"}]}""",
             adapter,
         ).single()
         val t = table.data!!.jsonObject
@@ -95,7 +96,7 @@ class WireAdapterTest {
 
         val pregame = inbound(
             "table",
-            """{"tableId":3,"owner":{"userId":2,"username":"x"},"passwordProtected":false,"phase":{"type":"pregame"},"playerNames":["x"],"settings":{"name":"n","maxPlayers":5,"options":$noVariant},"spectators":[]}""",
+            """{"tableId":3,"variantName":"No Variant","owner":{"userId":2,"username":"x"},"passwordProtected":false,"phase":{"type":"pregame"},"playerNames":["x"],"settings":{"name":"n","maxPlayers":5,"options":$noVariant},"spectators":[]}""",
             adapter,
         ).single().data!!.jsonObject
         assertEquals("false", pregame["running"]!!.jsonPrimitive.content)
@@ -185,8 +186,8 @@ class WireAdapterTest {
         assertEquals("true", inbound("tableJoined", """{"tableId":8838,"stage":"replay"}""", adapter)[1].data!!.jsonObject["replay"]!!.jsonPrimitive.content)
         val init = reply(
             "gameInitLoad",
-            """{"characters":[],"customDeal":false,"variant":$rules,"mode":{"type":"playing","ourPlayerIndex":2},"options":${noVariant.replace("\"variantId\":0", "\"variantId\":1")},"playerNames":["a","b","c"],"startedAt":"2026-11-11T07:09:51.884Z"}""",
-            adapter, 8838L,
+            """{"characters":[],"customDeal":false,"variant":$rules,"mode":{"type":"playing","ourPlayerIndex":2},"options":${noVariant.replace("r-y-g-b-p\"", "r-y-g-b-p-t\"")},"playerNames":["a","b","c"],"startedAt":"2026-11-11T07:09:51.884Z"}""",
+            adapter, 8838,
         ).single().data!!.jsonObject
         assertEquals("false", init["spectating"]!!.jsonPrimitive.content)
         assertEquals(2, init["ourPlayerIndex"]!!.jsonPrimitive.int)
@@ -276,7 +277,7 @@ class WireAdapterTest {
     @Test fun anUntimedClockCountsUpButTheAppReadsItDown() {
         val adapter = adapter()
         reply("gameInitLoad", """{"characters":[],"customDeal":false,"variant":$rules,"mode":{"type":"playing","ourPlayerIndex":0},"options":$noVariant,"playerNames":["a","b"],"startedAt":"2026-11-11T07:09:51.884Z","tableId":1}""", adapter)
-        val times = inbound("gameEvent", """{"tableId":1,"events":[{"type":"playerTimes","durationMs":4000,"playerTimesMs":[1500,2500]}]}""", adapter).single()
+        val times = inbound("gameEvent", """{"tableId":1,"events":[{"type":"gameOver","endCondition":"normal","voters":[],"timing":{"durationMs":4000,"playerTimesMs":[1500,2500]}}]}""", adapter)[1]
         val action = times.data!!.jsonObject["action"]!!.jsonObject
         assertEquals(listOf("-1500", "-2500"), action["playerTimes"]!!.jsonArray.map { it.jsonPrimitive.content })
         assertEquals("4000", action["duration"]!!.jsonPrimitive.content)
@@ -285,9 +286,9 @@ class WireAdapterTest {
     @Test fun theEventsOfOneActionBecomeOneMessageEachInOrder() {
         val adapter = adapter()
         reply("gameInitLoad", """{"characters":[],"customDeal":false,"variant":$rules,"mode":{"type":"playing","ourPlayerIndex":0},"options":$noVariant,"playerNames":["a","b"],"startedAt":"2026-11-11T07:09:51.884Z","tableId":1}""", adapter)
-        val messages = inbound("gameEvent", """{"tableId":1,"events":[{"type":"turn","turn":3,"currentPlayerIndex":1},{"type":"playerTimes","durationMs":4000,"playerTimesMs":[1500,2500]}]}""", adapter)
-        assertEquals(2, messages.size)
-        assertEquals(listOf("turn", "playerTimes"), messages.map { it.data!!.jsonObject["action"]!!.jsonObject["type"]!!.jsonPrimitive.content })
+        val messages = inbound("gameEvent", """{"tableId":1,"events":[{"type":"turn","turn":3,"currentPlayerIndex":1},{"type":"gameOver","endCondition":"normal","voters":[],"timing":{"durationMs":4000,"playerTimesMs":[1500,2500]}}]}""", adapter)
+        assertEquals(3, messages.size)
+        assertEquals(listOf("turn", "gameOver", "playerTimes"), messages.map { it.data!!.jsonObject["action"]!!.jsonObject["type"]!!.jsonPrimitive.content })
     }
 
     @Test fun gameOverUsesTheOldNumbers() {
@@ -331,17 +332,24 @@ class WireAdapterTest {
         assertTrue(adapter.inbound(bad).isEmpty())
     }
 
+    /** The site refuses options it does not know (it dropped speedrun and detrimental characters, and keeps the others in the recipe). */
+    @Test fun aNewTableSendsOnlyTheOptionsTheSiteHas() {
+        val create = adapter().outbound("tableCreate", obj("""{"name":"t","maxPlayers":5,"options":{"variantName":"6 Suits","timed":false,"speedrun":true,"detrimentalCharacters":true}}""")).single() as OutTableCreate
+        val options = create.encode().second.jsonObject["settings"]!!.jsonObject["options"]!!.jsonObject.keys
+        assertEquals(setOf("variantRecipe"), options)
+    }
+
     @Test fun commandsGoOutAsTypedMessages() {
         val a = adapter()
-        val create = a.outbound("tableCreate", obj("""{"name":"My table","maxPlayers":4,"password":"pw","options":{"variantName":"6 Suits","timed":false,"speedrun":true,"cardCycle":false,"deckPlays":false}}""")).single() as OutTableCreate
+        val create = a.outbound("tableCreate", obj("""{"name":"My table","maxPlayers":4,"password":"pw","options":{"variantName":"6 Suits","timed":false,"emptyClues":true,"cardCycle":false,"deckPlays":false}}""")).single() as OutTableCreate
         assertEquals("My table", create.data.settings.name)
         assertEquals(4, create.data.settings.maxPlayers)
-        assertEquals(1, create.data.settings.options.variantId)
-        assertTrue(create.data.settings.options.speedrun)
+        // The extra options are flags of the recipe now.
+        assertEquals("r-y-g-b-p-t_emptyclues", create.data.settings.options.variantRecipe)
         assertEquals("pw", create.data.password)
         val wire = create.encode()
         assertEquals("tableCreate", wire.first)
-        assertEquals(1, wire.second.jsonObject["settings"]!!.jsonObject["options"]!!.jsonObject["variantId"]!!.jsonPrimitive.int)
+        assertEquals("r-y-g-b-p-t_emptyclues", wire.second.jsonObject["settings"]!!.jsonObject["options"]!!.jsonObject["variantRecipe"]!!.jsonPrimitive.content)
 
         val noPassword = a.outbound("tableCreate", obj("""{"name":"x","maxPlayers":2,"options":{"variantName":"No Variant"}}""")).single() as OutTableCreate
         assertNull(noPassword.data.password)
@@ -354,10 +362,10 @@ class WireAdapterTest {
 
         val spectate = a.outbound("tableSpectate", obj("""{"tableID":3,"shadowingPlayerIndex":-1}""")).single() as OutTableSpectate
         assertNull(spectate.data.shadowingPlayerIndex)
-        assertEquals(3L, spectate.data.tableId)
+        assertEquals(3, spectate.data.tableId)
 
         val chat = a.outbound("chat", obj("""{"msg":"hello","room":"table7"}""")).single() as OutChat
-        assertEquals(7L, chat.data.tableId)
+        assertEquals(7, chat.data.tableId)
         assertEquals("hello", chat.data.text)
         assertNull((a.outbound("chat", obj("""{"msg":"hello","room":"lobby"}""")).single() as OutChat).data.tableId)
         assertEquals("chatPm", a.outbound("chatPM", obj("""{"msg":"hi","recipient":"bob","room":"lobby"}""")).single().encode().first)
@@ -367,7 +375,7 @@ class WireAdapterTest {
         val adapter = adapter()
         inbound(
             "pregame",
-            """{"owner":{"userId":1,"username":"a"},"passwordProtected":false,"players":[{"present":true,"userId":1,"username":"a","stats":{"numGames":1,"variant":{"bestScores":[],"numGames":1}}},{"present":true,"userId":2,"username":"b","stats":{"numGames":1,"variant":{"bestScores":[],"numGames":1}}}],"settings":{"name":"n","maxPlayers":5,"options":$noVariant},"tableId":4}""",
+            """{"owner":{"userId":1,"username":"a"},"passwordProtected":false,"players":[{"present":true,"userId":1,"username":"a","stats":{"numGames":1,"variant":{"bestScores":[],"numGames":1}}},{"present":true,"userId":2,"username":"b","stats":{"numGames":1,"variant":{"bestScores":[],"numGames":1}}}],"settings":{"name":"n","maxPlayers":5,"options":$noVariant},"tableId":4,"variant":$rules}""",
             adapter,
         )
         val start = adapter.outbound("tableStart", obj("""{"tableID":4}""")).single() as OutTableStart

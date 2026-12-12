@@ -24,7 +24,7 @@ class OfflineStatsTest {
         val none = page.rows[0]
         assertEquals(3, none.games)
         // 2p, 3p, 4p, 5p, 6p: sizes never played show 0.
-        assertEquals(listOf(25, 0, 10, 0, 0), none.best.map { it.score })
+        assertEquals(listOf(25, 0, 10, 0), none.best.map { it.score })
         assertEquals(25, none.best[0].max)
         assertEquals((20 + 25 + 10) / 3.0, none.average!!, 0.001)
         assertEquals(28, page.rows[1].best[1].score)

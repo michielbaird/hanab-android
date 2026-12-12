@@ -99,22 +99,19 @@ case "${1:-}" in
       case "$compare" in
         *'"status":"behind"'*) ;;
         *)
-          # The files of the protocol that changed between the two commits (the API answers in a single line of JSON).
-          changed="$({ echo "$compare" | grep -o '"filename":"[^"]*"' || true; } | sed 's/"filename":"\(.*\)"/\1/' |
-            while read -r file; do for p in "${paths[@]}"; do case "$file" in "$p"*) echo "$file"; break ;; esac; done; done)"
+          # The commits since the pin that touched the protocol, path by path. (The compare answer lists only its first 300 files,
+          # and a busy website leaves the protocol out of them, so it cannot say which files changed.) The first "date" of a
+          # commit is its author's, which is never later than the commit's own, so a commit made after the pin is never missed.
+          since="$(github "commits/$pinned" | sed -n 's/.*"date":"\([^"]*\)".*/\1/p' | sed -n '1p')"
+          changed=""
+          for p in "${paths[@]}"; do
+            found="$(github "commits?path=$p&sha=$head&since=$since&per_page=100" | sed 's/{"sha":"\([0-9a-f]\{40\}\)","node_id"/\n\1 /g' |
+              sed -n 's/^\([0-9a-f]\{8\}\)[0-9a-f]\{32\} .*"message":"\([^"\]*\).*/\1 \2/p' | grep -v "^${pinned:0:8} " || true)"
+            if [ -n "$found" ]; then changed="$changed$found"$'\n'; fi
+          done
           if [ -n "$changed" ]; then
             echo "The website that is live ($head) has a different protocol from hanabi_protocol $version (commit ${pinned}):"
-            # The commits between the pin and the live site, by their first eight characters (a commit starts at its own "sha";
-            # a file, a tree and a parent have one too, but no node_id beside it).
-            between="$(echo "$compare" | sed 's/{"sha":"\([0-9a-f]\{8\}\)[0-9a-f]\{32\}","node_id"/\n@\1@/g' | sed -n 's/^@\([0-9a-f]\{8\}\)@.*/\1/p')"
-            for p in "${paths[@]}"; do
-              github "commits?path=$p&sha=$head&per_page=100" | sed 's/{"sha":"\([0-9a-f]\{40\}\)","node_id"/\n\1 /g' |
-                sed -n 's/^\([0-9a-f]\{8\}\)[0-9a-f]\{32\} .*"message":"\([^"\\]*\).*/\1 \2/p'
-            done | sort -u | while read -r short message; do
-              # The list has every commit that ever touched the path; only the ones since the pin matter.
-              case "$between" in *"$short"*) echo "  $short $message" ;; esac
-            done
-            echo "$(echo "$changed" | wc -l | tr -d ' ') file(s): $(echo "$changed" | paste -sd, - | sed 's/,/, /g')"
+            echo "$changed" | sort -u | sed '/^$/d' | sed 's/^/  /'
             if [ "$latest" = "$version" ]; then
               echo "The crate has not published these yet: pin the website's commit with scripts/protocol.sh bump main (or the commit), or wait for a new version."
             fi

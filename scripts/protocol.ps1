@@ -113,18 +113,15 @@ switch ($Command) {
             $compare = Invoke-GitHub "compare/$pin...$head"
             # A pin ahead of the live website (pinned on purpose, to a newer commit) has nothing to catch up on.
             if ($compare.status -ne 'behind') {
-                $touching = foreach ($path in $paths) {
-                    Invoke-GitHub "commits?path=$path&sha=$head&per_page=100" | Where-Object { $_.sha -ne $pin }
-                }
-                $changed = @($compare.files | Where-Object {
-                    $name = $_.filename
-                    $paths | Where-Object { $name.StartsWith($_) }
-                })
-                if ($changed.Count -gt 0) {
-                    $commits = $compare.commits | Where-Object { $sha = $_.sha; $touching | Where-Object { $_.sha -eq $sha } }
+                # The commits since the pin that touched the protocol. (The compare answer lists only its first 300 files, and a busy
+                # website leaves the protocol out of them, so it cannot say which files changed.)
+                $since = (Invoke-GitHub "commits/$pin").commit.author.date
+                $touching = @(foreach ($path in $paths) {
+                    Invoke-GitHub "commits?path=$path&sha=$head&since=$since&per_page=100" | Where-Object { $_.sha -ne $pin }
+                }) | Sort-Object sha -Unique
+                if ($touching.Count -gt 0) {
                     Write-Host "The website that is live ($head) has a different protocol from hanabi_protocol $version (commit ${pin}):"
-                    $commits | ForEach-Object { Write-Host ("  {0} {1}" -f $_.sha.Substring(0, 8), ($_.commit.message -split "`n")[0]) }
-                    Write-Host "$($changed.Count) file(s): $(($changed | ForEach-Object filename) -join ', ')"
+                    $touching | ForEach-Object { Write-Host ("  {0} {1}" -f $_.sha.Substring(0, 8), ($_.commit.message -split "`n")[0]) }
                     if ($latest -eq $version) {
                         Write-Host "The crate has not published these yet: pin the website's commit with scripts/protocol.ps1 bump main (or the commit), or wait for a new version."
                     }
