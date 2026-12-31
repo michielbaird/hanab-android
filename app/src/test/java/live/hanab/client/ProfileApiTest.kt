@@ -6,7 +6,7 @@ import live.hanab.client.protocol.GamePage
 import live.hanab.client.protocol.ProtocolJson
 import live.hanab.client.net.parseBestScores
 import live.hanab.client.net.profileOf
-import live.hanab.client.protocol.PlayerProfile
+import live.hanab.client.protocol.PublicPageTableProfile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -39,7 +39,7 @@ class ProfileApiTest {
     """.trimIndent().replace("\n", "")
 
     @Test fun readsTheFacts() {
-        val p = profileOf(ProtocolJson.decodeFromString(PlayerProfile.serializer(), scores))
+        val p = profileOf(ProtocolJson.decodeFromString(PublicPageTableProfile.serializer(), scores))
         assertEquals("Date joined" to "2020-03-31", p.facts[0])
         assertEquals("Games played" to "484 (418 finished normally)", p.facts[1])
         assertEquals("6 days, 23 hours, and 40 minutes", p.facts[2].second)
@@ -75,7 +75,7 @@ class ProfileApiTest {
     @Test fun maxScoresAreCountedFromTheBestScores() {
         val json = """[{"variantName":"A","recipe":"a","maxScore":25,"scores":[{"numPlayers":2,"score":25,"gameId":1,"numGames":1},{"numPlayers":3,"score":25,"gameId":2,"numGames":1}]},{"variantName":"B","recipe":"b","maxScore":30,"scores":[{"numPlayers":2,"score":30,"gameId":3,"numGames":1},{"numPlayers":4,"score":20,"gameId":4,"numGames":1}]}]"""
         val rows = parseBestScores(json)
-        val p = profileOf(ProtocolJson.decodeFromString(PlayerProfile.serializer(), scores), rows)
+        val p = profileOf(ProtocolJson.decodeFromString(PublicPageTableProfile.serializer(), scores), rows)
         assertEquals("3", p.facts.single { it.first == "Total max scores" }.second)
         assertEquals("2", p.facts.single { it.first == "Max scores at 2 players" }.second)
         assertEquals("1", p.facts.single { it.first == "Max scores at 3 players" }.second)
@@ -83,7 +83,7 @@ class ProfileApiTest {
     }
 
     @Test fun theGridHasNoGamesColumnOrAverages() {
-        val page = profileOf(ProtocolJson.decodeFromString(PlayerProfile.serializer(), scores))
+        val page = profileOf(ProtocolJson.decodeFromString(PublicPageTableProfile.serializer(), scores))
         assertFalse(page.hasAverages)
         assertFalse(page.hasGames)
     }

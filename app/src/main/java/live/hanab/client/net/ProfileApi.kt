@@ -11,7 +11,7 @@ import live.hanab.client.game.Variants
 import live.hanab.client.protocol.GameSummary
 import live.hanab.client.protocol.GamePage
 import live.hanab.client.protocol.ProtocolJson
-import live.hanab.client.protocol.PlayerProfile
+import live.hanab.client.protocol.PublicPageTableProfile
 import kotlinx.serialization.builtins.ListSerializer
 import live.hanab.client.protocol.VariantBestScores
 import okhttp3.OkHttpClient
@@ -118,7 +118,7 @@ object ProfileApi {
      */
     suspend fun scores(name: String): ProfilePage = withContext(Dispatchers.IO) {
         val url = "https://$BASE_HOST/api/v1/profile".toHttpUrl().newBuilder().addPathSegment(name).build()
-        val facts = ProtocolJson.decodeFromString(PlayerProfile.serializer(), get(url.toString()))
+        val facts = ProtocolJson.decodeFromString(PublicPageTableProfile.serializer(), get(url.toString()))
         val scoresUrl = "https://$BASE_HOST/api/v1/best-scores".toHttpUrl().newBuilder().addPathSegment(name).build()
         val rows = runCatching { parseBestScores(get(scoresUrl.toString())) }.getOrNull().orEmpty()
         profileOf(facts, rows)
@@ -149,7 +149,7 @@ fun parseBestScores(json: String): List<VariantRow> =
     ProtocolJson.decodeFromString(ListSerializer(VariantBestScores.serializer()), json).map(::variantRow)
 
 /** The facts the website's profile shows (from `/api/v1/profile/<name>`), with the [rows] of the best scores grid. */
-fun profileOf(profile: PlayerProfile, rows: List<VariantRow> = emptyList()): ProfilePage {
+fun profileOf(profile: PublicPageTableProfile, rows: List<VariantRow> = emptyList()): ProfilePage {
     val s = profile.statistics
     val facts = buildList {
         add("Date joined" to s.dateJoined.substringBefore("T"))
