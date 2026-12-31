@@ -61,6 +61,8 @@ class WireAdapter(
         is InUser -> one("user", user(m.data))
         // What the Create Game form offers first: the app has its own list.
         is InRecentVariants -> emptyList()
+        // The list that /findvariant offers to pick from: the app has no such picker.
+        is InVariantChoices -> emptyList()
         is InUserRemoved -> one("userLeft", buildJsonObject { put("userID", m.data.userId) })
         is InTable -> one("table", table(m.data))
         is InTableRemoved -> one("tableGone", tableRef(m.data))

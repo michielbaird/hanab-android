@@ -8,6 +8,6 @@ publish = false
 # The website's wire contracts, from crates.io. Cargo.lock pins the exact version (and its checksum); `scripts/protocol.ps1 bump`
 # (or protocol.sh) moves it. The crate is published now and then while the website changes almost daily, so a pin ahead of
 # it can be a git dependency instead: hanabi-protocol = { git = "https://github.com/Hanabi-Live/hanabi-live", rev = "<commit>" }.
-hanabi-protocol = { git = "https://github.com/Hanabi-Live/hanabi-live", rev = "dcc0c9f8f2a3148d63d8d2fdad2396e0e2b00df3" }
+hanabi-protocol = { git = "https://github.com/Hanabi-Live/hanabi-live", rev = "261288f084205916baa495370297f0f7f79e974d" }
 serde_json = "1"
 anyhow = "1"
